@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Check and build WebUI
+        working-directory: web
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+      - name: Check Go formatting
+        run: |
+          unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+          if [[ -n "$unformatted" ]]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Vet, test and build
+        run: |
+          go vet -mod=readonly ./...
+          go test -mod=readonly -race ./...
+          go build -mod=readonly ./cmd/...
+
+  release-tag:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.find-tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find version tag for this commit
+        id: find-tag
+        run: |
+          tag=$(git tag --points-at "$GITHUB_SHA" --sort=-version:refname --list 'v[0-9]*' | sed -n '1p')
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: release-tag
+    if: needs.release-tag.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-tag.outputs.tag }}
+    secrets: inherit
+    permissions:
+      actions: read
+      contents: write
+      packages: write

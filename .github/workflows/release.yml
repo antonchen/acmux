@@ -1,0 +1,135 @@
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag, such as v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      ref: ${{ steps.version.outputs.ref }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Validate release tag
+        id: version
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]
+          prerelease=false
+          if [[ "$TAG" == *-* ]]; then prerelease=true; fi
+          printf 'tag=%s\nref=refs/tags/%s\nprerelease=%s\n' "$TAG" "$TAG" "$prerelease" >> "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build WebUI
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Build and package binaries
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+        run: |
+          mkdir staging
+          go build -mod=readonly -trimpath -o staging/ ./cmd/acmux ./cmd/acmux-client
+          tar -czf "acmux-linux-${GOARCH}.tar.gz" -C staging acmux acmux-client
+      - uses: actions/upload-artifact@v7
+        with:
+          name: acmux-linux-${{ matrix.arch }}
+          path: acmux-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  image:
+    needs: [version, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ needs.version.outputs.tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/acmux:${{ needs.version.outputs.tag }}
+            ${{ needs.version.outputs.prerelease == 'false' && format('ghcr.io/{0}:latest', github.repository) || '' }}
+            ${{ needs.version.outputs.prerelease == 'false' && format('{0}/acmux:latest', secrets.DOCKERHUB_USERNAME) || '' }}
+
+  release:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          assets=(dist/acmux-linux-amd64.tar.gz dist/acmux-linux-arm64.tar.gz)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${assets[@]}" --verify-tag --generate-notes \
+              --prerelease="$PRERELEASE" --repo "$GITHUB_REPOSITORY"
+          fi

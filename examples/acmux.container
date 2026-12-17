@@ -1,0 +1,23 @@
+# Pull docker.io/antonhub/acmux:latest before starting the service.
+# Install in ~/.config/containers/systemd/.
+# Copy config.yaml to ~/.local/share/acmux/data/config.yaml.
+# Set ACMUX_API_TOKEN in ~/.config/acmux/container.env and chmod it 0600.
+# Run systemctl --user daemon-reload, then systemctl --user start acmux.service.
+[Unit]
+Description=acmux certificate service
+
+[Container]
+Image=docker.io/antonhub/acmux:latest
+Pull=never
+UserNS=keep-id:uid=1000,gid=1000
+User=0
+Environment=PUID=1000 PGID=1000 ACMUX_LISTEN=0.0.0.0:8080
+EnvironmentFile=%h/.config/acmux/container.env
+Volume=%h/.local/share/acmux/data:/app/data:Z
+PublishPort=127.0.0.1:8080:8080
+
+[Service]
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

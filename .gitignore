@@ -1,0 +1,23 @@
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local config
+acmux.http
+*.local.yaml
+
+# Environment
+web/node_modules/
+internal/server/web/dist/
+.env
+.env.local
+
+# Test/simulation files
+docs/plans
+config.yaml
+!examples/config.yaml
+acmux.db
+AGENTS.md

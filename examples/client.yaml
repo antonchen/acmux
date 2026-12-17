@@ -1,0 +1,20 @@
+# Save as ~/.acmux-client.yaml or pass --config.
+server:
+  endpoint: https://acme.example.org
+  token: "<client token>"
+poll_interval: 5s
+run_timeout: 20m
+hook_timeout: 30s
+certificates:
+  - name: shanghai-ip
+    renew_before_days: 1
+    ca_account: google-prod
+    key_type: EC384
+    # Replace the documentation address with your public IP.
+    ips: ["203.0.113.10"]
+    http_webroot: /var/lib/acme
+    cert_dir: /etc/nginx/certs/shanghai-ip
+    hooks:
+      post_install:
+        - ["/usr/sbin/nginx", "-t"]
+        - ["/usr/bin/systemctl", "reload", "nginx"]

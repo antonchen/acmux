@@ -1,0 +1,167 @@
+@theme {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans CJK SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-2xl: 1.5rem;
+  --color-blue-50: #eff6ff;
+  --color-blue-300: #93c5fd;
+  --color-blue-400: #60a5fa;
+  --color-blue-500: #3b82f6;
+  --color-blue-600: #2563eb;
+  --color-blue-700: #1d4ed8;
+  --color-blue-800: #1e40af;
+  --color-slate-50: #f8fafc;
+  --color-slate-200: #e2e8f0;
+  --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #64748b;
+  --color-slate-600: #475569;
+  --color-slate-700: #334155;
+  --color-slate-800: #1e293b;
+  --color-slate-900: #0f172a;
+  --color-emerald-50: #ecfdf5;
+  --color-emerald-200: #a7f3d0;
+  --color-emerald-400: #34d399;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  --color-amber-50: #fffbeb;
+  --color-amber-200: #fde68a;
+  --color-amber-400: #fbbf24;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-red-50: #fef2f2;
+  --color-red-200: #fecaca;
+  --color-red-400: #f87171;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+  --color-sky-50: #f0f9ff;
+  --color-sky-200: #bae6fd;
+  --color-sky-400: #38bdf8;
+  --color-sky-600: #0284c7;
+  --color-sky-700: #0369a1;
+}
+
+:root {
+  --app-font: var(--font-sans);
+  --app-content-size: 0.9375rem;
+  --app-content-note-size: 0.8125rem;
+  --app-drawer-size: var(--text-sm);
+  --app-ink: var(--color-slate-900);
+  --app-brand: var(--color-blue-600);
+  --app-action-hover: var(--color-blue-700);
+  --app-action-active: var(--color-blue-800);
+  --app-white: #ffffff;
+  --app-secondary-text: var(--color-slate-700);
+  --app-muted-ink: var(--color-slate-600);
+  --app-link: var(--app-selected-text);
+  --app-secondary-hover: var(--color-slate-50);
+  --app-row-hover: var(--ui-bg-muted);
+  --ui-primary: var(--app-brand);
+  --ui-success: var(--app-notice-success-text);
+  --ui-info: var(--app-notice-info-text);
+  --ui-warning: var(--app-notice-warning-text);
+  --ui-error: var(--app-notice-error-text);
+  --ui-text: var(--app-ink);
+  --ui-text-toned: var(--ui-text-muted);
+  --ui-text-muted: var(--app-muted-ink);
+  --ui-text-dimmed: var(--color-slate-400);
+  --ui-text-highlighted: var(--app-ink);
+  --ui-text-inverted: var(--app-white);
+  --ui-bg: #f6f8f9;
+  --ui-bg-muted: #f9fafb;
+  --ui-bg-elevated: var(--app-white);
+  --ui-bg-accented: var(--color-slate-200);
+  --ui-bg-inverted: var(--app-ink);
+  --ui-border: var(--color-slate-200);
+  --ui-border-muted: var(--ui-border);
+  --ui-border-accented: var(--color-slate-300);
+  --ui-border-inverted: var(--app-ink);
+  --ui-radius: 0.375rem;
+  --app-selected: var(--color-blue-50);
+  --app-selected-text: var(--app-action-hover);
+  --app-selected-accent: var(--app-brand);
+  --app-selected-border: color-mix(in srgb, var(--app-brand) 30%, transparent);
+  --app-notice-success-accent: var(--color-emerald-600);
+  --app-notice-success-bg: var(--color-emerald-50);
+  --app-notice-success-text: var(--color-emerald-700);
+  --app-notice-success-border: var(--color-emerald-200);
+  --app-notice-info-bg: var(--color-sky-50);
+  --app-notice-info-text: var(--color-sky-700);
+  --app-notice-info-accent: var(--color-sky-600);
+  --app-notice-info-border: var(--color-sky-200);
+  --app-notice-warning-bg: var(--color-amber-50);
+  --app-notice-warning-text: var(--color-amber-700);
+  --app-notice-warning-accent: var(--color-amber-600);
+  --app-notice-warning-border: var(--color-amber-200);
+  --app-notice-error-bg: var(--color-red-50);
+  --app-notice-error-text: var(--color-red-700);
+  --app-notice-error-accent: var(--color-red-600);
+  --app-notice-error-border: var(--color-red-200);
+  --app-overlay-shadow: 0 --spacing(3) --spacing(9) color-mix(in srgb, black 20%, transparent);
+  --app-border: 1px solid var(--ui-border);
+  --app-radius: 0.75rem;
+  --app-sidebar-width: 15rem;
+  --app-sidebar-compact: 4rem;
+  --app-topbar-height: 3.75rem;
+  --app-page-padding: 2rem;
+  --app-form-gap: 1rem;
+  --app-row-height: 4rem;
+  --list-inset: 1.25rem;
+}
+
+@media (max-width: 47.99rem) {
+  :root { --list-inset: --spacing(3.5); }
+}
+
+:root:lang(zh) {
+  line-break: strict;
+}
+
+.dark {
+  --ui-primary: #61afef;
+  --app-primary-bg: #4a73c7;
+  --app-primary-hover: #3c73d5;
+  --app-primary-active: var(--app-primary-bg);
+  --app-chrome-bg: #181a1f;
+  --app-secondary-text: var(--ui-text);
+  --app-secondary-hover: var(--ui-bg-accented);
+  --app-panel-bg: var(--ui-bg-muted);
+  --app-control-border: var(--ui-border-accented);
+  --app-selected: color-mix(in srgb, var(--ui-primary) 14%, transparent);
+  --app-selected-text: var(--ui-primary);
+  --app-selected-accent: var(--ui-primary);
+  --app-selected-border: var(--ui-border);
+  --app-notice-success-accent: #98c379;
+  --app-notice-success-bg: color-mix(in srgb, var(--app-notice-success-accent) 14%, transparent);
+  --app-notice-success-text: var(--app-notice-success-accent);
+  --app-notice-success-border: color-mix(in srgb, var(--app-notice-success-accent) 30%, transparent);
+  --app-notice-warning-accent: #e5c07b;
+  --app-notice-warning-bg: color-mix(in srgb, var(--app-notice-warning-accent) 14%, transparent);
+  --app-notice-warning-border: color-mix(in srgb, var(--app-notice-warning-accent) 30%, transparent);
+  --app-notice-warning-text: var(--app-notice-warning-accent);
+  --app-notice-error-accent: #e06c75;
+  --app-notice-error-bg: color-mix(in srgb, var(--app-notice-error-accent) 14%, transparent);
+  --app-notice-error-border: color-mix(in srgb, var(--app-notice-error-accent) 30%, transparent);
+  --app-notice-error-text: #ea8b92;
+  --app-notice-info-accent: var(--ui-primary);
+  --app-notice-info-bg: var(--app-selected);
+  --app-notice-info-border: color-mix(in srgb, var(--app-notice-info-accent) 30%, transparent);
+  --app-notice-info-text: var(--app-notice-info-accent);
+  --ui-text: #d1d5db;
+  --ui-text-muted: #9ca3af;
+  --ui-text-dimmed: #6b7280;
+  --ui-text-highlighted: #f3f4f6;
+  --ui-text-inverted: var(--app-chrome-bg);
+  --ui-bg: #1e222a;
+  --ui-bg-muted: #2c313c;
+  --ui-bg-elevated: #242830;
+  --ui-bg-accented: var(--ui-bg-muted);
+  --ui-bg-inverted: var(--ui-text-highlighted);
+  --ui-border: rgb(255 255 255 / 9%);
+  --ui-border-accented: var(--ui-border);
+  --ui-border-inverted: var(--ui-text-highlighted);
+}

@@ -1,0 +1,21 @@
+# Copy to data/config.yaml next to acmux and set ACMUX_API_TOKEN.
+# The database and certificate exports default to data/acmux.db and data/certs.
+listen: 127.0.0.1:8080
+
+# Optional Telegram alerts. Replace both placeholders in your private copy.
+# Omit body for endpoints that accept the default acmux alert JSON.
+# webhook:
+#   url: "https://api.telegram.org/bot<BOT_TOKEN>/sendMessage"
+#   body:
+#     chat_id: "<CHAT_ID>"
+#     text: |-
+#       Certificate alert: {{.Event}}
+#       Certificate: {{.Name}}
+#       CA: {{.CA}}
+
+# Optional local output override. Relative paths use the working directory.
+# local_storage: /var/lib/acmux/certs
+# Before adding storage destinations in the console, configure archive encryption.
+# archive:
+#   encryption: openssl  # Default for update.sh. Use age for manual decryption.
+#   password: ""         # Set a strong single-line password for either format.

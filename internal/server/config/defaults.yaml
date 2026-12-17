@@ -1,0 +1,25 @@
+listen: 127.0.0.1:8080
+ip_order_timeout: 15m
+directories:
+  actalis: https://acme-api.actalis.com/acme/directory
+  letsencrypt: https://acme-v02.api.letsencrypt.org/directory
+  letsencrypt_test: https://acme-staging-v02.api.letsencrypt.org/directory
+  zerossl: https://acme.zerossl.com/v2/DV90
+  sslcom: https://acme.ssl.com/sslcom-dv-rsa
+  google: https://dv.acme-v02.api.pki.goog/directory
+  google_test: https://dv.acme-v02.test-api.pki.goog/directory
+renewal:
+  before_days: 30
+  force_days: 7
+scheduler:
+  per_ca_concurrency: 1
+  daily_interval: 24h
+  retry_jitter: 1h
+  max_attempts: 7
+dns:
+  propagation_delay: 20s
+  poll_interval: 10s
+  timeout: 10m
+  resolvers: ["1.1.1.1:53", "8.8.8.8:53"]
+archive:
+  encryption: openssl
