@@ -32,7 +32,7 @@ func classify(cause error, now time.Time) (detail store.JobError, permanent, dis
 		if remote.StatusCode == 429 {
 			detail.Code = "rate_limited"
 		}
-		permanent = remote.StatusCode >= 400 && remote.StatusCode < 500 && remote.StatusCode != 429 && remote.StatusCode != 408
+		permanent = acme.PermanentRejection(remote.StatusCode)
 		if at := protocol.RetryAfter(remote.Header.Get("Retry-After"), now); !at.IsZero() {
 			detail.RetryAfter = at.Unix()
 			if at.Nanosecond() != 0 {

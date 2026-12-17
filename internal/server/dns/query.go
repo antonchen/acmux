@@ -120,44 +120,98 @@ func (b *Batch) visible(ctx context.Context) bool {
 	return true
 }
 
-func (b *Batch) diagnose(ctx context.Context) {
+// Diagnose samples authoritative TXT answers while the batch is still deployed.
+func (b *Batch) Diagnose(ctx context.Context, jobID int64, reason string) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	logger := slog.With("job_id", jobID, "reason", reason)
 	for _, g := range b.groups {
-		msg, err := query(ctx, b.service.Resolvers[0], g.zone, wire.TypeNS)
-		if err != nil {
-			continue
+		if ctx.Err() != nil {
+			break
 		}
-		for _, rr := range msg.Answer {
-			ns, ok := rr.(*wire.NS)
-			if !ok {
-				continue
-			}
-			server := net.JoinHostPort(ns.Ns, "53")
-			status := g.check(ctx, server, g.name)
-			if status == "" {
-				status = "visible"
-			}
-			slog.Warn("DNS propagation timeout", "name", g.name, "server", server, "status", status)
-		}
+		g.diagnose(ctx, b.service.Resolvers[0], logger)
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		logger.Warn("DNS diagnostic timeout")
 	}
 }
 
-// Wait checks every resolver against all original challenge names.
-func (b *Batch) Wait(ctx context.Context, deadline time.Time, interval time.Duration) error {
-	polling, cancel := context.WithDeadline(ctx, deadline)
+func (g *group) diagnose(ctx context.Context, resolver string, logger *slog.Logger) {
+	logResult := func(server, status string) {
+		for _, original := range g.originals {
+			logger.Warn("DNS diagnostic", "name", original, "target", g.name, "server", server, "status", status)
+		}
+	}
+	msg, err := query(ctx, resolver, g.zone, wire.TypeNS)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		logResult(resolver, "ns_query_failed")
+		return
+	}
+	found := false
+	for _, rr := range msg.Answer {
+		ns, ok := rr.(*wire.NS)
+		if !ok || !strings.EqualFold(ns.Hdr.Name, g.zone) {
+			continue
+		}
+		found = true
+		if ctx.Err() != nil {
+			return
+		}
+		server := net.JoinHostPort(ns.Ns, "53")
+		status := g.check(ctx, server, g.name)
+		if ctx.Err() != nil {
+			return
+		}
+		if status == "" {
+			status = "visible"
+		}
+		logResult(server, status)
+	}
+	if !found {
+		logResult(resolver, "ns_query_failed")
+	}
+}
+
+// Wait brackets the whole batch's visibility checks with propagation delays.
+func (b *Batch) Wait(ctx context.Context, deadline time.Time, delay, interval time.Duration) error {
+	// Reserve the final delay even when resuming with a partial time budget.
+	checkBy := deadline.Add(-delay)
+	if err := propagationDelay(ctx, checkBy, delay); err != nil {
+		return err
+	}
+	polling, cancel := context.WithDeadline(ctx, checkBy)
 	defer cancel()
 	for {
 		if b.visible(polling) {
-			return nil
+			if err := polling.Err(); err != nil {
+				return err
+			}
+			return propagationDelay(ctx, deadline, delay)
 		}
 		select {
 		case <-polling.Done():
-			if ctx.Err() == nil {
-				b.diagnose(ctx)
-			}
 			return polling.Err()
 		case <-time.After(interval):
 		}
 	}
+}
+
+func propagationDelay(ctx context.Context, deadline time.Time, delay time.Duration) error {
+	if time.Until(deadline) <= delay {
+		return context.DeadlineExceeded
+	}
+	if delay > 0 {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+		if !time.Now().Before(deadline) {
+			return context.DeadlineExceeded
+		}
+	}
+	return ctx.Err()
 }

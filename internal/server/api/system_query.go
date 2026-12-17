@@ -33,7 +33,7 @@ func (s *Server) systemInfo(w http.ResponseWriter, r *http.Request) {
 	scheduler := s.Config.Scheduler
 	renewal := s.Config.Renewal
 	respond(w, http.StatusOK, systemInfo{
-		Version:       cmp.Or(s.Version, "v0.1.0"),
+		Version:       cmp.Or(s.Version, "v0.1.1"),
 		UptimeSeconds: uptime,
 		Scheduler: schedulerInfo{
 			DailyIntervalSeconds: scheduler.DailyInterval.Seconds(),

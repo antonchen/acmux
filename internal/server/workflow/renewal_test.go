@@ -18,7 +18,73 @@ import (
 	"acmux/internal/server/acme"
 	"acmux/internal/server/config"
 	"acmux/internal/server/store"
+	"acmux/internal/server/webhook"
 )
+
+func TestECCOrderDoesNotWaitForRSADirectory(t *testing.T) {
+	db := openWorkflowDB(t)
+	setupPublish(t, db)
+	const rsa = "https://acme.ssl.com/sslcom-dv-rsa"
+	if _, err := db.ExecContext(t.Context(), `UPDATE ca_accounts SET directory=json_object('alias','sslcom','url',?);
+UPDATE jobs SET kind='issue',status='queued',next_run_at=0`, rsa); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{}
+	cfg.Scheduler.DailyInterval = time.Hour
+	cfg.Scheduler.PerCAConcurrency = 1
+	e := New(db, cfg, nil)
+	release, ok := e.Acquire(rsa)
+	if !ok {
+		t.Fatal("RSA slot unavailable")
+	}
+	t.Cleanup(release)
+
+	ctx := runTestEngine(t, e)
+
+	// The missing ECC registration ends the attempt before any network call.
+	waitForJob(ctx, t, db, "failed")
+	var code string
+	if err := db.QueryRowContext(ctx, `SELECT json_extract(last_error,'$.code') FROM jobs`).Scan(&code); err != nil || code != "ca_registration_missing" {
+		t.Fatalf("failure = %q, err = %v", code, err)
+	}
+}
+
+func TestSlowRenewalAlertAllowsPublication(t *testing.T) {
+	db := openWorkflowDB(t)
+	setupPublish(t, db)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO jobs(issuer_id,kind,status) VALUES(1,'issue','failed')`); err != nil {
+		t.Fatal(err)
+	}
+	entered, resume := make(chan struct{}, 1), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-resume
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(srv.Close)
+	defer close(resume)
+	cfg := &config.Config{}
+	cfg.Scheduler.DailyInterval = 24 * time.Hour
+	e := New(db, cfg, nil)
+	hook, err := webhook.New(config.Webhook{URL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Webhook = hook
+	ctx := runTestEngine(t, e)
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	if _, err := db.ExecContext(ctx, `UPDATE jobs SET status='queued',next_run_at=0,work='{"pending_s3":[]}' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
+	e.Wake()
+
+	waitForJob(ctx, t, db, "succeeded")
+}
 
 func TestUntrustedCertificateHasItsOwnFailureCode(t *testing.T) {
 	cause := errors.Join(errors.New("certificate validation"), x509.UnknownAuthorityError{})
@@ -158,7 +224,7 @@ INSERT INTO jobs(id,issuer_id,kind,status,attempts) VALUES
 	if err := engine.fail(ctx, 1, errors.New("temporary CA failure"), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := engine.scan(ctx, now); err != nil {
+	if _, err := engine.scan(ctx, now); err != nil {
 		t.Fatal(err)
 	}
 

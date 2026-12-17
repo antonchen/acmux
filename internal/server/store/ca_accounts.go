@@ -19,21 +19,31 @@ type CAIdentity struct {
 	Account   acme.Account
 }
 
+// OrderDirectory selects the directory used for both scheduling and signing.
+func OrderDirectory(alias, primary, keyType string) string {
+	if keyType == "EC256" || keyType == "EC384" {
+		if ecc := acme.SSLComECCDirectory(alias, primary); ecc != "" {
+			return ecc
+		}
+	}
+	return primary
+}
+
 // ForOrder chooses the matching account identity and directory for a certificate key.
 func (a CAIdentity) ForOrder(ctx context.Context, db *sql.DB, keyType string) (CAIdentity, error) {
-	eccDirectory := acme.SSLComECCDirectory(a.Alias, a.Directory)
-	if eccDirectory == "" || (keyType != "EC256" && keyType != "EC384") {
+	directory := OrderDirectory(a.Alias, a.Directory, keyType)
+	if directory == a.Directory {
 		return a, nil
 	}
 
 	err := db.QueryRowContext(ctx, `SELECT account_url,private_key_pem FROM ca_account_registrations
- WHERE ca_account_id=? AND directory_url=?`, a.ID, eccDirectory).Scan(&a.Account.URL, &a.Account.PrivateKey)
+ WHERE ca_account_id=? AND directory_url=?`, a.ID, directory).Scan(&a.Account.URL, &a.Account.PrivateKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return CAIdentity{}, ErrMissingCARegistration
 	}
 	if err != nil {
 		return CAIdentity{}, err
 	}
-	a.Directory = eccDirectory
+	a.Directory = directory
 	return a, nil
 }

@@ -123,11 +123,11 @@ func (e *Engine) batch(now time.Time) int64 {
 	return now.Unix() / interval * interval
 }
 
-func (e *Engine) scan(ctx context.Context, now time.Time) error {
+func (e *Engine) scan(ctx context.Context, now time.Time) ([]webhook.Alert, error) {
 	batch := e.batch(now)
 	tx, err := e.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `SELECT i.id,i.not_before,i.not_after,coalesce(i.renew_on,''),c.name,j.id,json_extract(a.directory,'$.alias')
@@ -135,7 +135,7 @@ func (e *Engine) scan(ctx context.Context, now time.Time) error {
 	 JOIN jobs j ON j.issuer_id=i.id AND j.kind='issue'
  WHERE c.enabled=1 AND i.not_after IS NOT NULL`)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	today := now.UTC().Format(time.DateOnly)
 	var alerts []webhook.Alert
@@ -145,7 +145,7 @@ func (e *Engine) scan(ctx context.Context, now time.Time) error {
 		var a webhook.Alert
 		if err := rows.Scan(&id, &before, &after, &date, &a.Name, &a.JobID, &a.CA); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		a.IssuerID = id
 		start, end := RenewalWindow(e.Config, before, after)
@@ -161,29 +161,26 @@ func (e *Engine) scan(ctx context.Context, now time.Time) error {
 			date = start.Format(time.DateOnly)
 			if _, err := tx.ExecContext(ctx, "UPDATE issuers SET renew_on=? WHERE id=?", date, id); err != nil {
 				rows.Close()
-				return err
+				return nil, err
 			}
 		}
 		if date <= today {
 			if err := store.QueueRenewal(ctx, tx, a.JobID, now); err != nil {
 				rows.Close()
-				return err
+				return nil, err
 			}
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := e.scheduleRetries(ctx, tx, batch, func() int64 { return rand.Int64N(int64(e.Config.Scheduler.RetryJitter/time.Second) + 1) }); err != nil {
-		return err
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return err
+		return nil, err
 	}
-	for _, a := range alerts {
-		e.notify(ctx, a)
-	}
-	return nil
+	return alerts, nil
 }
 
 func (e *Engine) scheduleRetries(ctx context.Context, tx *sql.Tx, batch int64, jitter func() int64) error {

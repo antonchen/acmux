@@ -74,12 +74,16 @@ func (s *session) release(ctx context.Context) error {
 	return err
 }
 
-func (s *session) finish(ctx context.Context) error {
+func (s *session) releaseReceived(ctx context.Context) {
 	// A lost receipt is covered by the remote expiry. Local installation must
 	// remain possible after the service goes offline.
 	if err := s.release(ctx); err != nil {
 		slog.Warn("order release deferred to expiry", "name", s.Name)
 	}
+}
+
+func (s *session) finish(ctx context.Context) error {
+	s.releaseReceived(ctx)
 	s.state.Released = true
 	if err := s.save(); err != nil {
 		return err

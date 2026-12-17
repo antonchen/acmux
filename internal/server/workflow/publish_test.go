@@ -68,8 +68,8 @@ UPDATE jobs SET status='running',attempts=1,work='{"pending_s3":[12,18]}',
 	cfg.Archive.Password = rand.Text()
 
 	t.Run("interrupted round", func(t *testing.T) {
-		ctx := startPublishScheduler(t, db, cfg)
-		waitForPublish(t, ctx, db, "retry_wait")
+		ctx := runTestEngine(t, New(db, cfg, nil))
+		waitForJob(ctx, t, db, "retry_wait")
 		var pending string
 		var before, after int64
 		var encryption, code string
@@ -93,8 +93,8 @@ UPDATE jobs SET next_run_at=0 WHERE id=1;`, newKey, rand.Text()); err != nil {
 		t.Fatal(err)
 	}
 
-	ctx := startPublishScheduler(t, db, cfg)
-	waitForPublish(t, ctx, db, "succeeded")
+	ctx := runTestEngine(t, New(db, cfg, nil))
+	waitForJob(ctx, t, db, "succeeded")
 
 	var attempts int
 	var steadyStatus, flakyStatus, encryption string
@@ -133,11 +133,10 @@ INSERT INTO jobs(id,issuer_id,kind) VALUES(1,1,'publish');`); err != nil {
 	}
 }
 
-func startPublishScheduler(t *testing.T, db *sql.DB, cfg *config.Config) context.Context {
+func runTestEngine(t *testing.T, engine *Engine) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	done := make(chan error, 1)
-	engine := New(db, cfg, nil)
 	go func() { done <- engine.Run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
@@ -148,7 +147,7 @@ func startPublishScheduler(t *testing.T, db *sql.DB, cfg *config.Config) context
 	return ctx
 }
 
-func waitForPublish(t *testing.T, ctx context.Context, db *sql.DB, want string) {
+func waitForJob(ctx context.Context, t *testing.T, db *sql.DB, want string) {
 	t.Helper()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()

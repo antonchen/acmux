@@ -40,7 +40,7 @@ func SSLComECCDirectory(alias, primary string) string {
 // EABMode reports how registration obtains external account binding for alias.
 func EABMode(alias string) string {
 	switch alias {
-	case "actalis", "google", "google_test":
+	case "actalis", "google", "google_test", "sslcom":
 		return "required"
 	case "zerossl":
 		return "auto"
@@ -55,8 +55,23 @@ type Account struct {
 	PrivateKey string
 }
 
+type retryAfterKey struct{}
+
+type authorizationTransport struct{ http.RoundTripper }
+
+func (t authorizationTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := t.RoundTripper.RoundTrip(req)
+	// GetAuthorization discards the response headers. Keep the hint request-local.
+	if hint, ok := req.Context().Value(retryAfterKey{}).(*string); ok && err == nil && req.Method == http.MethodPost && res.StatusCode == http.StatusOK {
+		*hint = res.Header.Get("Retry-After")
+	}
+	return res, err
+}
+
 func client(directory string, key crypto.Signer) *upstream.Client {
-	return &upstream.Client{DirectoryURL: directory, Key: key, HTTPClient: &http.Client{Timeout: 30 * time.Second},
+	return &upstream.Client{DirectoryURL: directory, Key: key, HTTPClient: &http.Client{
+		Timeout: 30 * time.Second, Transport: authorizationTransport{http.DefaultTransport},
+	},
 		RetryBackoff: func(n int, _ *http.Request, res *http.Response) time.Duration {
 			// A stale nonce can be retried without consuming a business attempt.
 			if res != nil && res.StatusCode == 400 && n == 1 {

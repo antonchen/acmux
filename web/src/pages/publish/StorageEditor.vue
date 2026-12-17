@@ -15,9 +15,10 @@ const emit = defineEmits<{ saved: []; closed: [] }>()
 const { t } = useI18n()
 const existing = props.mode === 'edit' ? props.storage : undefined
 const source = props.storage
+const initialType = source?.type ?? 's3'
 const draft = reactive({
-  type: source?.type ?? 's3',
-  name: existing?.name ?? '',
+  type: initialType,
+  name: props.mode === 'create' ? initialType : existing?.name ?? '',
   endpoint: source?.endpoint ?? '',
   region: source?.region ?? '',
   bucket: source?.bucket ?? '',
@@ -40,6 +41,9 @@ const needsSecret = computed(() => !existing || draft.type !== existing.type ||
 
 function selectProvider(type: string) {
   if (draft.type === type) return
+  if (props.mode === 'create' && (!draft.name.trim() || draft.name === draft.type)) {
+    draft.name = type
+  }
   Object.assign(draft, { type, region: '', endpoint: '', force_path_style: null, access_key_id: '', secret_access_key: '' })
 }
 

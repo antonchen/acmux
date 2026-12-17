@@ -48,8 +48,11 @@ const providerItems = computed(() => {
   return Array.from(names, value => ({ value, label: providerLabel(value) }))
 })
 
-watch(provider, () => {
+watch(provider, (value, previous) => {
   credentials.value = sameProvider.value ? { ...detail.value?.credentials } : {}
+  if (value && !original.value && (!name.value.trim() || name.value === previous)) {
+    name.value = value
+  }
 }, { flush: 'sync' })
 
 function clearDetail() {

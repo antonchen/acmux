@@ -9,12 +9,18 @@ import (
 	"encoding/pem"
 	"errors"
 	"net"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
 	upstream "golang.org/x/crypto/acme"
 )
+
+// PermanentRejection distinguishes CA rejections from timeouts and rate limits.
+func PermanentRejection(status int) bool {
+	return status >= 400 && status < 500 && status != http.StatusRequestTimeout && status != http.StatusTooManyRequests
+}
 
 // OpenOrder resumes an existing order or requests one under the selected CA profile.
 func OpenOrder(ctx context.Context, c *upstream.Client, uri, profile string, ids []upstream.AuthzID) (*upstream.Order, error) {

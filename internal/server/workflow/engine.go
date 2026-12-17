@@ -10,6 +10,8 @@ import (
 
 	"acmux/internal/server/config"
 	"acmux/internal/server/dns"
+	"acmux/internal/server/store"
+	"acmux/internal/server/webhook"
 )
 
 // New constructs a single scheduler for the server process.
@@ -51,8 +53,8 @@ func (e *Engine) Acquire(directory string) (func(), bool) {
 }
 
 type task struct {
-	id, issuerID, due       int64
-	kind, status, directory string
+	id, issuerID, due, accountID          int64
+	kind, status, alias, primary, keyType string
 }
 
 // Run prioritizes interrupted jobs, then dispatches queued jobs in due order.
@@ -60,7 +62,20 @@ func (e *Engine) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	var workers sync.WaitGroup
 	defer workers.Wait()
+	batches := make(chan []webhook.Alert)
+	defer close(batches)
 	defer cancel()
+	workers.Go(func() {
+		for batch := range batches {
+			for _, alert := range batch {
+				if ctx.Err() != nil {
+					return
+				}
+				e.notify(ctx, alert)
+			}
+		}
+	})
+	var pending [][]webhook.Alert
 	running := map[int64]bool{}
 	done := make(chan int64)
 	timer := time.NewTimer(0)
@@ -70,15 +85,20 @@ func (e *Engine) Run(ctx context.Context) error {
 		now := time.Now()
 		batch := e.batch(now)
 		if batch != checked {
-			if err := e.scan(ctx, now); err != nil {
+			alerts, err := e.scan(ctx, now)
+			if err != nil {
 				return err
+			}
+			if len(alerts) != 0 {
+				pending = append(pending, alerts)
 			}
 			checked = batch
 		}
 		next := time.Unix(batch+int64(e.Config.Scheduler.DailyInterval/time.Second), 0)
 		rows, err := e.DB.QueryContext(ctx, `SELECT j.id,j.issuer_id,j.kind,j.status,coalesce(j.next_run_at,0),
- json_extract(a.directory,'$.url')
+ a.id,json_extract(a.directory,'$.alias'),json_extract(a.directory,'$.url'),c.key_type
  FROM jobs j JOIN issuers i ON i.id=j.issuer_id
+ JOIN certs c ON c.id=i.cert_id
  JOIN ca_accounts a ON a.id=i.ca_account_id
  WHERE j.status IN ('running','queued') ORDER BY j.status='running' DESC,j.next_run_at,j.id`)
 		if err != nil {
@@ -87,7 +107,7 @@ func (e *Engine) Run(ctx context.Context) error {
 		var tasks []task
 		for rows.Next() {
 			var t task
-			if err := rows.Scan(&t.id, &t.issuerID, &t.kind, &t.status, &t.due, &t.directory); err != nil {
+			if err := rows.Scan(&t.id, &t.issuerID, &t.kind, &t.status, &t.due, &t.accountID, &t.alias, &t.primary, &t.keyType); err != nil {
 				rows.Close()
 				return err
 			}
@@ -115,7 +135,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			}
 			var release func()
 			if t.kind == "issue" {
-				releaseSlot, ok := e.Acquire(t.directory)
+				releaseSlot, ok := e.Acquire(store.OrderDirectory(t.alias, t.primary, t.keyType))
 				if !ok {
 					lock.Unlock()
 					continue
@@ -133,11 +153,11 @@ func (e *Engine) Run(ctx context.Context) error {
 				err := e.DB.QueryRowContext(ctx, `UPDATE jobs SET status='running',next_run_at=NULL,attempts=attempts+1
  WHERE id=? AND status='queued' AND next_run_at<=? AND issuer_id=? AND
  (kind='publish' OR EXISTS(SELECT 1 FROM issuers i JOIN ca_accounts a ON a.id=i.ca_account_id
- WHERE i.id=jobs.issuer_id AND json_extract(a.directory,'$.url')=?)) RETURNING id`, t.id, now.Unix(), t.issuerID, t.directory).Scan(&claimed)
+ JOIN certs c ON c.id=i.cert_id WHERE i.id=jobs.issuer_id AND a.id=?
+ AND json_extract(a.directory,'$.url')=? AND c.key_type=?)) RETURNING id`,
+					t.id, now.Unix(), t.issuerID, t.accountID, t.primary, t.keyType).Scan(&claimed)
 				if err != nil {
-					if release != nil {
-						release()
-					}
+					release()
 					if errors.Is(err, sql.ErrNoRows) {
 						continue
 					}
@@ -146,9 +166,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			}
 			running[t.id] = true
 			workers.Go(func() {
-				if release != nil {
-					defer release()
-				}
+				defer release()
 				e.execute(ctx, t)
 				select {
 				case done <- t.id:
@@ -156,8 +174,17 @@ func (e *Engine) Run(ctx context.Context) error {
 				}
 			})
 		}
+		// A nil send channel keeps dispatch independent of webhook latency.
+		var send chan<- []webhook.Alert
+		var head []webhook.Alert
+		if len(pending) != 0 {
+			send, head = batches, pending[0]
+		}
 		timer.Reset(time.Until(next))
 		select {
+		case send <- head:
+			pending[0] = nil
+			pending = pending[1:]
 		case <-ctx.Done():
 		case id := <-done:
 			delete(running, id)

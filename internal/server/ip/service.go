@@ -112,7 +112,7 @@ func (s *Service) Start(ctx context.Context, in protocol.Request) (protocol.Orde
 	if err != nil {
 		return protocol.Order{}, err
 	}
-	release, ok := s.engine.Acquire(a.Directory)
+	release, ok := s.engine.Acquire(c.DirectoryURL)
 	if !ok {
 		return protocol.Order{}, ErrBusy
 	}
@@ -131,7 +131,7 @@ func (s *Service) Start(ctx context.Context, in protocol.Request) (protocol.Orde
 				item.retry = protocol.RetryAfter(remote.Header.Get("Retry-After"), time.Now())
 				if remote.StatusCode == 429 {
 					code = "rate_limited"
-				} else if remote.StatusCode < 500 {
+				} else if acme.PermanentRejection(remote.StatusCode) {
 					code = "rejected"
 				}
 			}
@@ -163,7 +163,8 @@ func (s *Service) run(ctx context.Context, item *entry, c *upstream.Client, csr 
 	if err != nil {
 		return err
 	}
-	pending, err := acme.Challenges(ctx, c, order.AuthzURLs, "http-01")
+	authorizations := acme.IPAuthorizations(c, order.AuthzURLs)
+	pending, err := authorizations.Challenges(ctx)
 	if err != nil {
 		return err
 	}
@@ -205,7 +206,7 @@ func (s *Service) run(ctx context.Context, item *entry, c *upstream.Client, csr 
 			return err
 		}
 	}
-	if err := acme.WaitAuthorizations(ctx, c, order.AuthzURLs); err != nil {
+	if err := authorizations.Wait(ctx); err != nil {
 		return err
 	}
 	s.mu.Lock()

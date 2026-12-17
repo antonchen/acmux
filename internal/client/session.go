@@ -141,6 +141,22 @@ func (s *session) run(ctx context.Context, command string) error {
 			return err
 		}
 	}
+	if s.state.Received {
+		// Rollback must finish before discarding an expired staging directory.
+		leaf, err := installed(s.pending)
+		if err != nil {
+			return err
+		}
+		if !time.Now().Before(leaf.NotAfter) {
+			if !s.state.Released {
+				s.releaseReceived(ctx)
+			}
+			if err := os.RemoveAll(s.pending); err != nil {
+				return err
+			}
+			s.pending, s.id, s.state = "", "", progress{}
+		}
+	}
 	if s.pending != "" {
 		// A crash can leave a complete chain before the receipt is recorded.
 		if !s.state.Received {

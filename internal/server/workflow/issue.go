@@ -153,7 +153,8 @@ func (e *Engine) issue(ctx context.Context, j *issuance) (acme.Result, error) {
 }
 
 func (e *Engine) validate(ctx context.Context, j *issuance, c *upstream.Client, urls []string, accountID int64, domainsInOrder map[string]bool) error {
-	pending, err := acme.Challenges(ctx, c, urls, "dns-01")
+	authorizations := acme.DNSAuthorizations(c, urls)
+	pending, err := authorizations.Challenges(ctx)
 	if err != nil {
 		return err
 	}
@@ -169,26 +170,23 @@ func (e *Engine) validate(ctx context.Context, j *issuance, c *upstream.Client, 
 		items = append(items, dns.Challenge{Domain: auth.Name, Value: value})
 	}
 	cfg := e.Config.DNS
+	var batch *dns.Batch
 	if len(items) > 0 {
-		batch, err := e.DNS.Deploy(ctx, accountID, items)
+		batch, err = e.DNS.Deploy(ctx, accountID, items)
 		if err != nil {
 			return err
 		}
 		defer batch.Cleanup()
 		if j.phase != "validating" || j.order.Deadline == 0 {
-			if err := e.save(ctx, j, "preparing_dns", cfg.PropagationDelay+cfg.Timeout); err != nil {
+			if err := e.save(ctx, j, "preparing_dns", cfg.Timeout+2*cfg.PropagationDelay); err != nil {
 				return err
 			}
 		}
 		deadline := time.Unix(j.order.Deadline, 0)
-		if delay := time.Until(deadline.Add(-cfg.Timeout)); delay > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
+		if err := batch.Wait(ctx, deadline, cfg.PropagationDelay, cfg.PollInterval); err != nil {
+			if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+				batch.Diagnose(ctx, j.id, "precheck_timeout")
 			}
-		}
-		if err := batch.Wait(ctx, deadline, cfg.PollInterval); err != nil {
 			return err
 		}
 	}
@@ -200,5 +198,9 @@ func (e *Engine) validate(ctx context.Context, j *issuance, c *upstream.Client, 
 	if err := acme.Confirm(validation, c, pending); err != nil {
 		return err
 	}
-	return acme.WaitAuthorizations(validation, c, urls)
+	err = authorizations.Wait(validation)
+	if _, failed := errors.AsType[*acme.AuthorizationFailure](err); failed && batch != nil && ctx.Err() == nil {
+		batch.Diagnose(ctx, j.id, "authorization_failed")
+	}
+	return err
 }

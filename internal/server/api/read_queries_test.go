@@ -282,14 +282,14 @@ func TestDNSAccountDetailReturnsOnlyNonSecretCredentials(t *testing.T) {
 func TestReadFormMetadata(t *testing.T) {
 	server, cfg := newTestServer(t)
 	cfg.Directories = map[string]string{"actalis": "https://ca.example/actalis", "google": "https://ca.example/google", "google_test": "https://ca.example/test",
-		"zerossl": "https://ca.example/zerossl", "custom": "https://ca.example/custom"}
+		"sslcom": "https://ca.example/sslcom", "zerossl": "https://ca.example/zerossl", "custom": "https://ca.example/custom"}
 	handler := server.Handler()
 	type directory struct {
 		Name    string `json:"name"`
 		EABMode string `json:"eab_mode"`
 	}
 	directories := readJSON[struct{ Items []directory }](t, handler, cfg.APIToken, "/v1/directories")
-	want := []directory{{"actalis", "required"}, {"custom", "optional"}, {"google", "required"}, {"google_test", "required"}, {"zerossl", "auto"}}
+	want := []directory{{"actalis", "required"}, {"custom", "optional"}, {"google", "required"}, {"google_test", "required"}, {"sslcom", "required"}, {"zerossl", "auto"}}
 	if !slices.Equal(directories.Items, want) {
 		t.Errorf("directory EAB modes = %v, want %v", directories.Items, want)
 	}
@@ -337,8 +337,8 @@ func TestSystemInfoExposesOperationalSettings(t *testing.T) {
 	if want := []string{"renewal", "scheduler", "uptime_seconds", "version"}; !slices.Equal(slices.Sorted(maps.Keys(info)), want) {
 		t.Fatalf("system fields = %v, want %v", slices.Sorted(maps.Keys(info)), want)
 	}
-	if got := string(info["version"]); got != `"v0.1.0"` {
-		t.Errorf("default version = %s, want v0.1.0", got)
+	if got := string(info["version"]); got != `"v0.1.1"` {
+		t.Errorf("default version = %s, want v0.1.1", got)
 	}
 	var uptime int
 	if err := json.Unmarshal(info["uptime_seconds"], &uptime); err != nil || uptime < 300 || uptime > 305 {
